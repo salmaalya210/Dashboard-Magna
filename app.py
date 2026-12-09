@@ -65,7 +65,7 @@ st.markdown(
     """
     <div class="header-box">
         <h2>📊 Dashboard Business Intelligence — Magna Merchandise</h2>
-        <p>Monitoring Omset, Tren Pesanan, Produk Terlaris, dan Sebaran Pelanggan (Star Schema Data Warehouse)</p>
+        <p>Monitoring Omset, Tren Pesanan, Produk Terlaris, dan Sebaran Pelanggan</p>
     </div>
     """,
     unsafe_allow_html=True,
@@ -82,14 +82,17 @@ def ringkas_teks(teks, maks=34):
     return teks if len(teks) <= maks else teks[: maks - 3] + "..."
 
 
-# --- LOAD DATA STAR SCHEMA ---
+# --- LOAD DATA OTOMATIS DARI FILE DI REPO ---
+DATA_FILE = "Data_Warehouse_Magna_DW_Ringkas.xlsx"
+
+
 @st.cache_data
-def load_data(file_source):
-    fakta = pd.read_excel(file_source, sheet_name="Tabel_Fakta")
-    d_produk = pd.read_excel(file_source, sheet_name="dimensi_produk")
-    d_pelanggan = pd.read_excel(file_source, sheet_name="dimensi_pelanggan")
-    d_waktu = pd.read_excel(file_source, sheet_name="dimensi_waktu")
-    d_status = pd.read_excel(file_source, sheet_name="dimensi_status")
+def load_data(file_path):
+    fakta = pd.read_excel(file_path, sheet_name="Tabel_Fakta")
+    d_produk = pd.read_excel(file_path, sheet_name="dimensi_produk")
+    d_pelanggan = pd.read_excel(file_path, sheet_name="dimensi_pelanggan")
+    d_waktu = pd.read_excel(file_path, sheet_name="dimensi_waktu")
+    d_status = pd.read_excel(file_path, sheet_name="dimensi_status")
 
     fakta = fakta.dropna(subset=["pesanan_id"]).copy()
     fakta["waktu_id"] = fakta["waktu_id"].astype(str).str.replace(".0", "", regex=False)
@@ -128,50 +131,47 @@ def load_data(file_source):
     return df
 
 
-# --- SIDEBAR: SUMBER DATA & FILTER ---
-with st.sidebar:
-    st.header("⚙️ Pengaturan & Filter")
-    uploaded_file = st.file_uploader("Upload Excel Data Warehouse (.xlsx)", type=["xlsx"])
-    st.caption("Kosongkan jika file `Data_Warehouse_Magna_DW_Ringkas.xlsx` sudah ada di repositori.")
-    st.divider()
-
-file_path = uploaded_file if uploaded_file is not None else "Data_Warehouse_Magna_DW_Ringkas.xlsx"
-
 try:
-    df = load_data(file_path)
+    df = load_data(DATA_FILE)
 except FileNotFoundError:
-    st.info("📂 File `Data_Warehouse_Magna_DW_Ringkas.xlsx` belum ditemukan. Silakan upload file Excel melalui sidebar di sebelah kiri.")
+    st.error(f"File `{DATA_FILE}` tidak ditemukan di folder repositori.")
     st.stop()
 except Exception as e:
-    st.error(f"Terjadi kesalahan saat membaca file: {e}")
+    st.error(f"Terjadi kesalahan saat membaca data: {e}")
     st.stop()
 
+# --- SIDEBAR: FILTER DROPDOWN ---
 with st.sidebar:
-    bulan_opsi = (
+    st.header("🎛️ Filter Data")
+
+    bulan_opsi = ["Semua"] + (
         df[["bulan", "nama_bulan"]]
         .dropna()
         .drop_duplicates()
         .sort_values("bulan")["nama_bulan"]
         .tolist()
     )
-    status_opsi = sorted(df["nama_status"].dropna().unique().tolist())
-    kategori_opsi = sorted(df["kategori_produk"].dropna().unique().tolist())
-    kota_opsi = sorted(df["kota"].dropna().unique().tolist())
+    status_opsi = ["Semua"] + sorted(df["nama_status"].dropna().unique().tolist())
+    kategori_opsi = ["Semua"] + sorted(df["kategori_produk"].dropna().unique().tolist())
+    kota_opsi = ["Semua"] + sorted(df["kota"].dropna().unique().tolist())
 
-    pilih_bulan = st.multiselect("📅 Bulan", bulan_opsi, default=bulan_opsi)
-    pilih_status = st.multiselect("📌 Status Pesanan", status_opsi, default=status_opsi)
-    pilih_kategori = st.multiselect("🏷️ Kategori Produk", kategori_opsi, default=kategori_opsi)
-    pilih_kota = st.multiselect("🏙️ Kota Pelanggan", kota_opsi, default=kota_opsi)
+    pilih_bulan = st.selectbox("📅 Bulan", bulan_opsi)
+    pilih_status = st.selectbox("📌 Status Pesanan", status_opsi)
+    pilih_kategori = st.selectbox("🏷️ Kategori Produk", kategori_opsi)
+    pilih_kota = st.selectbox("🏙️ Kota Pelanggan", kota_opsi)
 
-df_f = df[
-    df["nama_bulan"].isin(pilih_bulan)
-    & df["nama_status"].isin(pilih_status)
-    & df["kategori_produk"].isin(pilih_kategori)
-    & df["kota"].isin(pilih_kota)
-].copy()
+df_f = df.copy()
+if pilih_bulan != "Semua":
+    df_f = df_f[df_f["nama_bulan"] == pilih_bulan]
+if pilih_status != "Semua":
+    df_f = df_f[df_f["nama_status"] == pilih_status]
+if pilih_kategori != "Semua":
+    df_f = df_f[df_f["kategori_produk"] == pilih_kategori]
+if pilih_kota != "Semua":
+    df_f = df_f[df_f["kota"] == pilih_kota]
 
 if df_f.empty:
-    st.warning("Tidak ada data yang cocok dengan filter yang dipilih. Silakan perluas pilihan filter di sidebar.")
+    st.warning("Tidak ada data yang cocok dengan kombinasi filter yang dipilih.")
     st.stop()
 
 # --- KPI CARDS ---
@@ -209,7 +209,6 @@ with tab1:
             df_f.groupby(["bulan", "nama_bulan"], as_index=False)
             .agg(
                 total_pesanan=("jumlah_pesanan", "sum"),
-                pesanan_valid=("jumlah_pesanan_valid", "sum"),
                 omset_selesai=("total_harga", lambda s: s[df_f.loc[s.index, "status_id"] == 4].sum()),
             )
             .sort_values("bulan")
@@ -254,7 +253,7 @@ with tab1:
         st.subheader("Komposisi Status Pesanan")
         rekap_status = (
             df_f.groupby("nama_status", as_index=False)
-            .agg(jumlah_pesanan=("jumlah_pesanan", "sum"), total_nilai=("total_harga", "sum"))
+            .agg(jumlah_pesanan=("jumlah_pesanan", "sum"))
         )
         warna_status = {
             "Selesai": "#10B981",
