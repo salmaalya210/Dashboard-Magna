@@ -1,8 +1,3 @@
-"""
-BI Dashboard - Magna Merchandise (Fase 1)
-Sumber: Data_Warehouse_Magna_DW_Ringkas.xlsx (star schema) di root repo
-        salmaalya210/Dashboard-Magna  (lokal -> fallback GitHub Raw).
-"""
 from __future__ import annotations
 
 import io
