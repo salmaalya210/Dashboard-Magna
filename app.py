@@ -1,3 +1,9 @@
+"""
+Magna Merchandise · BI Dashboard (Star Schema)
+Sumber : Data_Warehouse_Magna_DW_Ringkas.xlsx  (GitHub Raw -> fallback berkas lokal)
+Struktur: Config & Theme | Data Loader & Cleaning | Sidebar Filters |
+          KPI & Chart Builders | Tabs Layout
+"""
 from __future__ import annotations
 
 import io
@@ -367,7 +373,9 @@ def transform(sh: dict, source: str, note: str | None) -> dict:
         if pd.isna(o):
             o = parse_wid(wid)
         fx, h = fix_date(o, date_candidates(lp_map.get(pid)))
-        origs.append(o), fixed.append(fx), how.append(h)
+        origs.append(o)
+        fixed.append(fx)
+        how.append(h)
     origs = pd.Series(pd.to_datetime(origs), index=f.index)
     f["tanggal"] = pd.Series(pd.to_datetime(fixed), index=f.index)
     f["koreksi_tanggal"] = how
