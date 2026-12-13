@@ -29,7 +29,16 @@ st.set_page_config(page_title="Magna Merchandise · BI Dashboard", page_icon="�
 BASE_DIR = Path(__file__).parent
 FILE_NAME = "Data_Warehouse_Magna_DW_Ringkas.xlsx"
 GITHUB_RAW_URL = f"https://raw.githubusercontent.com/salmaalya210/Dashboard-Magna/main/{FILE_NAME}"
-CACHE_TTL = 600
+GSHEET_ID = "12x9f7EFXI4CmRifwGzbaIdhKctKtOMLD"
+SOURCES = [  # urutan prioritas; semua harus mengembalikan berkas .xlsx utuh (semua sheet)
+    ("Google Sheets", "gsheet", f"https://docs.google.com/spreadsheets/d/{GSHEET_ID}/export?format=xlsx"),
+    ("Google Drive", "gsheet", f"https://drive.google.com/uc?export=download&id={GSHEET_ID}"),
+    ("GitHub Raw", "github", GITHUB_RAW_URL),
+]
+SOURCE_LABEL = {"gsheet": "Google Sheets (live)", "github": "GitHub Raw", "local": "Berkas lokal (offline)"}
+SOURCE_BADGE = {"gsheet": "Live Google Sheets Sync", "github": "GitHub Raw Sync", "local": "Berkas Lokal"}
+CACHE_TTL = 120  # detik; perubahan di spreadsheet terbaca maksimal ~2 menit, atau langsung lewat tombol Refresh
+APP_VERSION = "2026-12-13.1"  # naikkan nilai ini setiap kode pembersihan berubah agar cache lama tidak terpakai
 MAIN_START, MAIN_END = pd.Timestamp("2026-09-01"), pd.Timestamp("2026-12-31")
 
 BULAN = {1: "Jan", 2: "Feb", 3: "Mar", 4: "Apr", 5: "Mei", 6: "Jun",
@@ -268,22 +277,30 @@ def to_flag(v):
 
 
 # ---- loader ---------------------------------------------------------------------
+def _download_xlsx(url: str) -> dict:
+    r = requests.get(url, timeout=25, headers={"User-Agent": "Mozilla/5.0"})
+    r.raise_for_status()
+    if r.content[:2] != b"PK":  # xlsx = zip; halaman login/HTML Google berarti akses ditolak
+        raise ValueError("respons bukan berkas Excel (cek akses berbagi: 'Siapa saja yang memiliki link' → Pelihat)")
+    return pd.read_excel(io.BytesIO(r.content), sheet_name=None, engine="openpyxl")
+
+
 def fetch_workbook():
-    err = None
-    try:
-        r = requests.get(GITHUB_RAW_URL, timeout=20)
-        r.raise_for_status()
-        return pd.read_excel(io.BytesIO(r.content), sheet_name=None, engine="openpyxl"), "github", None
-    except Exception as e:  # noqa: BLE001
-        err = e
+    errs = []
+    for label, src, url in SOURCES:
+        try:
+            raw = _download_xlsx(url)
+            return raw, src, (f"{errs[0]}; memakai {label}." if errs else None)
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"{label} gagal ({str(e)[:90]})")
     local = BASE_DIR / FILE_NAME
     if not local.exists():
         cands = [p for p in BASE_DIR.glob("*.xlsx") if not p.name.startswith("~$")]
         local = next((p for p in cands if "magna" in p.name.lower()), cands[0] if cands else None)
     if local is None:
-        raise FileNotFoundError(f"GitHub tidak dapat diakses ({err}) dan berkas lokal tidak ditemukan.")
+        raise FileNotFoundError("Semua sumber online gagal dan berkas lokal tidak ditemukan: " + " | ".join(errs))
     return pd.read_excel(local, sheet_name=None, engine="openpyxl"), "local", \
-        f"GitHub tidak dapat diakses ({type(err).__name__}); memakai berkas lokal {local.name}."
+        f"Sumber online tidak dapat diakses ({errs[0]}); memakai berkas lokal {local.name}."
 
 
 def pick_sheets(raw: dict) -> dict:
@@ -439,7 +456,7 @@ def transform(sh: dict, source: str, note: str | None) -> dict:
 
 
 @st.cache_data(ttl=CACHE_TTL, show_spinner="Menyinkronkan data warehouse…")
-def load_dataset() -> dict:
+def load_dataset(app_version: str) -> dict:
     raw, source, note = fetch_workbook()
     return transform(pick_sheets(raw), source, note)
 
@@ -473,7 +490,7 @@ def sidebar_filters(df: pd.DataFrame, data: dict):
     if st.sidebar.button("Refresh Data", width="stretch"):
         st.cache_data.clear()
         st.rerun()
-    src = "GitHub Raw (live)" if data["source"] == "github" else "Berkas lokal (offline)"
+    src = SOURCE_LABEL.get(data["source"], data["source"])
     st.sidebar.caption(f"Sumber: {src}  \nDimuat: {data['loaded_at']}  \nCache otomatis: {CACHE_TTL // 60} menit")
     if data["note"]:
         st.sidebar.warning(data["note"])
@@ -791,7 +808,7 @@ def tab_risk_data(d, full, data):
     section("Kualitas Data & Pembersihan Otomatis", "Dilakukan di memori saat data dimuat; file Excel asli tidak diubah.")
     r = data["report"]
     rows = [
-        ("Sumber data", "GitHub Raw (live)" if data["source"] == "github" else "Berkas lokal (fallback)"),
+        ("Sumber data", SOURCE_LABEL.get(data["source"], data["source"])),
         ("Baris Tabel_Fakta", fmt_num(r["rows_fakta"])),
         ("total_harga bertitik ribuan → numerik", f"{fmt_num(r['total_bertitik'])} baris"),
         ("total_harga kosong → dihitung qty × harga_satuan", f"{fmt_num(r['total_fallback'])} baris"),
@@ -836,7 +853,7 @@ def tab_risk_data(d, full, data):
 def main():
     st.markdown(CSS, unsafe_allow_html=True)
     try:
-        data = load_dataset()
+        data = load_dataset(APP_VERSION)
     except Exception as e:  # noqa: BLE001
         st.error(f"Data tidak dapat dimuat: {e}")
         st.stop()
@@ -847,7 +864,7 @@ def main():
 
     vd = df.loc[df["tanggal"].notna(), "tanggal"]
     rng = (f"{BULAN[vd.min().month]}–{BULAN[vd.max().month]} {vd.max().year}" if len(vd) else "Periode tidak terdeteksi")
-    sync = "Live GitHub Sync" if data["source"] == "github" else "Berkas Lokal"
+    sync = SOURCE_BADGE.get(data["source"], data["source"])
     st.markdown(
         '<div class="hero"><div class="eyebrow">MAGNA MERCHANDISE · SURAKARTA</div>'
         '<div class="hero-title">Dashboard Business Intelligence</div>'
