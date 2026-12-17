@@ -743,22 +743,6 @@ def tab_customers(d, view):
     with c2:
         show(hbar(kota.nlargest(12, "orders"), "orders", "kota_label", "Pesanan per Kota", SLATE, False, "pesanan", 420), "kota_ord")
 
-    section("Segmen Pelanggan")
-    if len(seg) <= 1 and seg.iloc[0]["segmen"] == LBL_SEG_NA:
-        st.info("Data segmen pelanggan belum diisi pada sumber data. "
-                "Lengkapi kolom segmen (misalnya: Komunitas, Korporat, Kampus, Retail) untuk melihat perbandingan per segmen.")
-    else:
-        c1, c2 = st.columns([2, 3])
-        with c1:
-            fig = px.bar(seg.sort_values("rev"), x="rev", y="segmen", orientation="h", title="Pendapatan per Segmen")
-            fig.update_traces(marker_color=SAGE, hovertemplate="%{y}<br>Rp %{x:,.0f}<extra></extra>")
-            theme(fig, 320).update_xaxes(tickformat=",.0f", tickprefix="Rp ")
-            show(fig, "seg_rev")
-        with c2:
-            st.dataframe(pd.DataFrame({"Segmen": seg["segmen"], "Pelanggan": seg["cust"].map(fmt_num),
-                                       "Pesanan": seg["orders"].map(fmt_num), "Pendapatan": seg["rev"].map(fmt_rp)}),
-                         use_container_width=True, hide_index=True)
-
     section("Top 10 Pelanggan")
     if pel.empty:
         st.info("Belum ada pelanggan teridentifikasi pada filter ini.")
