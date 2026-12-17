@@ -622,14 +622,14 @@ def tab_executive(d, view, valid_only):
     k = compute_kpis(d, view)
     lbl = "Valid" if valid_only else "(Semua Pesanan)"
     kpi_strip([
-        (f"Total Pendapatan {lbl}", fmt_rp(k["rev"]), "dari transaksi pada filter aktif", SAGE),
-        ("Total Pesanan Valid" if valid_only else "Total Pesanan (Semua)",
+        (f"Pendapatan {lbl}", fmt_rp(k["rev"]), "transaksi pada filter aktif", SAGE),
+        ("Pesanan Valid" if valid_only else "Total Pesanan",
          fmt_num(k["valid"] if valid_only else k["total"]),
          f"dari {fmt_num(k['total'])} total pesanan" if valid_only
          else f"{fmt_num(k['valid'])} valid · {fmt_num(k['cancel_orders'])} batal", SLATE),
-        ("Total Kuantitas Terjual", f"{fmt_num(k['qty'])} pcs", "unit pada basis perhitungan aktif", TERRA),
-        ("Rata-rata Nilai Pesanan (AOV)", fmt_rp(k["aov"]), "pendapatan ÷ jumlah pesanan", SLATE),
-        ("Tingkat Keberhasilan Pesanan", fmt_pct(k["success"]), f"Lost revenue {fmt_rp(k['lost'])}",
+        ("Kuantitas Terjual", f"{fmt_num(k['qty'])} pcs", "unit pada basis aktif", TERRA),
+        ("Rata-rata Order (AOV)", fmt_rp(k["aov"]), "pendapatan ÷ pesanan", SLATE),
+        ("Tingkat Berhasil", fmt_pct(k["success"]), f"Lost rev. {fmt_rp(k['lost'])}",
          CRIMSON if k["success"] < 85 else SAGE),
     ])
 
