@@ -871,7 +871,7 @@ def main():
     sync = SOURCE_BADGE.get(data["source"], data["source"])
     st.markdown(
         '<div class="hero"><div class="eyebrow">SURAKARTA · MERCHANDISE &amp; KONVEKSI CUSTOM</div>'
-        '<div class="hero-title">Magna Merchandise</div>'
+        '<div class="hero-title">Dashboard Magna Merchandise</div>'
         '<div class="hero-sub">Pantau performa penjualan, produk terlaris, pelanggan, dan risiko pembatalan '
         'dalam satu tampilan ringkas.</div>'
         f'<span class="badge">{esc(rng)} · {esc(sync)}</span>'
