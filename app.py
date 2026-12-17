@@ -75,16 +75,18 @@ section[data-testid="stSidebar"] {{ background:{SAND}; border-right:1px solid {L
 .hero-sub {{ color:{MUTED}; font-size:14px; margin:0 0 12px; max-width:720px; }}
 .badge {{ display:inline-block; font-size:12px; font-weight:600; color:{SLATE}; background:{SURFACE};
           border:1px solid {LINE}; border-radius:999px; padding:4px 12px; margin-right:6px; }}
-.kpi-grid {{ display:grid; gap:12px; margin:6px 0 22px; }}
-.kpi-grid.cols5 {{ grid-template-columns:repeat(5,1fr); }}
-.kpi-grid.cols3 {{ grid-template-columns:repeat(3,1fr); }}
-@media (max-width:1100px) {{ .kpi-grid.cols5 {{ grid-template-columns:repeat(2,1fr); }} }}
+.kpi-grid {{ display:grid; gap:12px; margin:6px 0 22px; align-items:stretch; }}
+.kpi-grid.cols5 {{ grid-template-columns:repeat(5, minmax(0, 1fr)); }}
+.kpi-grid.cols3 {{ grid-template-columns:repeat(3, minmax(0, 1fr)); }}
+@media (max-width:1100px) {{ .kpi-grid.cols5 {{ grid-template-columns:repeat(2, 1fr)); }} }}
 @media (max-width:700px) {{ .kpi-grid.cols5, .kpi-grid.cols3 {{ grid-template-columns:1fr; }} }}
-.kpi {{ background:{SURFACE}; border:1px solid {LINE}; border-top:3px solid var(--accent); border-radius:6px; padding:14px 16px; }}
-.kpi-label {{ font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:{MUTED}; }}
-.kpi-value {{ font-size:clamp(18px,1.7vw,25px); font-weight:800; margin:6px 0 4px; color:{INK};
-              font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }}
-.kpi-sub {{ font-size:12px; color:{MUTED}; font-variant-numeric:tabular-nums; }}
+.kpi {{ background:{SURFACE}; border:1px solid {LINE}; border-top:3px solid var(--accent); border-radius:6px;
+        padding:14px 16px; display:flex; flex-direction:column; justify-content:space-between; }}
+.kpi-label {{ font-size:10.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:{MUTED};
+              min-height:30px; line-height:1.35; }}
+.kpi-value {{ font-size:clamp(16px, 1.35vw, 21px); font-weight:800; margin:6px 0 6px; color:{INK};
+              font-variant-numeric:tabular-nums; white-space:nowrap; letter-spacing:-.02em; }}
+.kpi-sub {{ font-size:11.5px; color:{MUTED}; font-variant-numeric:tabular-nums; line-height:1.35; margin-top:auto; }}
 .callout {{ background:{SAND}; border-left:4px solid {TERRA}; border-radius:4px; padding:12px 18px; margin:6px 0 20px; }}
 .callout-title {{ font-size:11px; font-weight:700; letter-spacing:.09em; text-transform:uppercase; color:{TERRA}; margin-bottom:4px; }}
 .callout ul {{ margin:0; padding-left:18px; }}
@@ -868,10 +870,10 @@ def main():
     rng = (f"{BULAN[vd.min().month]}–{BULAN[vd.max().month]} {vd.max().year}" if len(vd) else "Periode tidak terdeteksi")
     sync = SOURCE_BADGE.get(data["source"], data["source"])
     st.markdown(
-        '<div class="hero"><div class="eyebrow">MAGNA MERCHANDISE · SURAKARTA</div>'
-        '<div class="hero-title">Dashboard Business Intelligence</div>'
-        '<div class="hero-sub">Pantau pendapatan, produk terlaris, pelanggan, dan risiko pembatalan '
-        'produksi merchandise, sablon, dan konveksi custom.</div>'
+        '<div class="hero"><div class="eyebrow">SURAKARTA · MERCHANDISE &amp; KONVEKSI CUSTOM</div>'
+        '<div class="hero-title">Magna Merchandise</div>'
+        '<div class="hero-sub">Pantau performa penjualan, produk terlaris, pelanggan, dan risiko pembatalan '
+        'dalam satu tampilan ringkas.</div>'
         f'<span class="badge">{esc(rng)} · {esc(sync)}</span>'
         f'<span class="badge">{fmt_num(len(df))} transaksi tercatat</span></div>',
         unsafe_allow_html=True)
