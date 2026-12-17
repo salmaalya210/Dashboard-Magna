@@ -1,8 +1,6 @@
 """
 Magna Merchandise · BI Dashboard (Star Schema)
 Sumber : Data_Warehouse_Magna_DW_Ringkas.xlsx  (Google Sheets -> GitHub Raw -> fallback berkas lokal)
-Struktur: Config & Theme | Data Loader & Cleaning | Sidebar Filters |
-          KPI & Chart Builders | Tabs Layout
 """
 from __future__ import annotations
 
@@ -30,15 +28,15 @@ BASE_DIR = Path(__file__).parent
 FILE_NAME = "Data_Warehouse_Magna_DW_Ringkas.xlsx"
 GITHUB_RAW_URL = f"https://raw.githubusercontent.com/salmaalya210/Dashboard-Magna/main/{FILE_NAME}"
 GSHEET_ID = "12x9f7EFXI4CmRifwGzbaIdhKctKtOMLD"
-SOURCES = [  # urutan prioritas; semua harus mengembalikan berkas .xlsx utuh (semua sheet)
+SOURCES = [
     ("Google Sheets", "gsheet", f"https://docs.google.com/spreadsheets/d/{GSHEET_ID}/export?format=xlsx"),
     ("Google Drive", "gsheet", f"https://drive.google.com/uc?export=download&id={GSHEET_ID}"),
     ("GitHub Raw", "github", GITHUB_RAW_URL),
 ]
 SOURCE_LABEL = {"gsheet": "Google Sheets (live)", "github": "GitHub Raw", "local": "Berkas lokal (offline)"}
 SOURCE_BADGE = {"gsheet": "Live Google Sheets Sync", "github": "GitHub Raw Sync", "local": "Berkas Lokal"}
-CACHE_TTL = 120  # detik; perubahan di spreadsheet terbaca maksimal ~2 menit, atau langsung lewat tombol Refresh
-APP_VERSION = "2026-12-17.1"  # naikkan nilai ini setiap kode pembersihan berubah agar cache lama tidak terpakai
+CACHE_TTL = 120
+APP_VERSION = "2026-12-17.2"
 MAIN_START, MAIN_END = pd.Timestamp("2026-09-01"), pd.Timestamp("2026-12-31")
 
 BULAN = {1: "Jan", 2: "Feb", 3: "Mar", 4: "Apr", 5: "Mei", 6: "Jun",
@@ -59,8 +57,9 @@ STATUS_ID_FALLBACK = {1: "DP / Pembayaran Awal", 4: "Selesai", 5: "Dibatalkan"}
 MODE_VALID, MODE_ALL = "Valid saja (tanpa batal)", "Semua pesanan"
 
 LBL_KOTA_NA, LBL_KOTA_DD = "Kota Belum Tercatat", "Perlu Verifikasi (Double Decker)"
-LBL_PEL_NA, LBL_PROD_NA, LBL_SEG_NA, LBL_KAT_NA = ("Pelanggan Tidak Terdata", "Produk Tidak Terdata",
-                                                   "Belum Tersegmentasi", "Lainnya")
+LBL_PEL_NA, LBL_PROD_NA, LBL_SEG_NA, LBL_KAT_NA = (
+    "Pelanggan Tidak Terdata", "Produk Tidak Terdata", "Belum Tersegmentasi", "Lainnya"
+)
 
 CSS = f"""
 <style>
@@ -101,7 +100,6 @@ section[data-testid="stSidebar"] {{ background:{SAND}; border-right:1px solid {L
 
 
 def theme(fig, h: int = 360):
-    """Gaya Plotly seragam: transparan, font & palet konsisten, separator Indonesia."""
     fig.update_layout(
         template="plotly_white", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
         font=dict(family=FONT, color=INK, size=12), height=h, separators=",.",
@@ -142,7 +140,6 @@ def clean_text(s: pd.Series) -> pd.Series:
 
 
 def to_key(s: pd.Series) -> pd.Series:
-    """Samakan tipe kunci join (123, 123.0, '123' -> '123')."""
     def _k(v):
         if pd.isna(v):
             return np.nan
@@ -162,7 +159,6 @@ def to_key(s: pd.Series) -> pd.Series:
 
 
 def parse_idr(v) -> float:
-    """'2.850.114' / 'Rp 1.234,50' / '1,234' / 1234.5 -> float murni."""
     if v is None or (not isinstance(v, str) and pd.isna(v)):
         return np.nan
     if isinstance(v, (int, float, np.number)):
@@ -183,13 +179,11 @@ def parse_idr(v) -> float:
         return np.nan
 
 
-# ---- utilitas tanggal ---------------------------------------------------------
 def in_range(ts) -> bool:
     return pd.notna(ts) and MAIN_START <= ts <= MAIN_END
 
 
 def swap_dm(ts):
-    """Tukar hari <-> bulan (koreksi salah parsing dd/mm vs mm/dd)."""
     if pd.isna(ts):
         return pd.NaT
     try:
@@ -205,7 +199,6 @@ def parse_wid(wid):
 
 
 def date_candidates(v) -> list:
-    """Kandidat tanggal dari satu nilai (datetime / string dd/mm atau mm/dd / angka yyyymmdd)."""
     if v is None or (not isinstance(v, str) and pd.isna(v)):
         return []
     if isinstance(v, (pd.Timestamp, datetime)):
@@ -225,7 +218,6 @@ def date_candidates(v) -> list:
 
 
 def fix_date(orig, lp_cands):
-    """Kembalikan (tanggal_final, metode). Target: rentang Sep–Des 2026."""
     if in_range(orig):
         return orig, "sesuai"
     for c in lp_cands:
@@ -241,7 +233,6 @@ def fix_date(orig, lp_cands):
     return orig, "gagal"
 
 
-# ---- label ----------------------------------------------------------------------
 def norm_status(label, sid) -> str:
     t = str(label).lower() if pd.notna(label) else ""
     if t:
@@ -276,12 +267,11 @@ def to_flag(v):
     return 1.0 if bool(v) else 0.0
 
 
-# ---- loader ---------------------------------------------------------------------
 def _download_xlsx(url: str) -> dict:
     r = requests.get(url, timeout=25, headers={"User-Agent": "Mozilla/5.0"})
     r.raise_for_status()
-    if r.content[:2] != b"PK":  # xlsx = zip; halaman login/HTML Google berarti akses ditolak
-        raise ValueError("respons bukan berkas Excel (cek akses berbagi: 'Siapa saja yang memiliki link' → Pelihat)")
+    if r.content[:2] != b"PK":
+        raise ValueError("respons bukan berkas Excel (cek akses berbagi Google Sheets)")
     return pd.read_excel(io.BytesIO(r.content), sheet_name=None, engine="openpyxl")
 
 
@@ -291,7 +281,7 @@ def fetch_workbook():
         try:
             raw = _download_xlsx(url)
             return raw, src, (f"{errs[0]}; memakai {label}." if errs else None)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             errs.append(f"{label} gagal ({str(e)[:90]})")
     local = BASE_DIR / FILE_NAME
     if not local.exists():
@@ -343,7 +333,6 @@ def transform(sh: dict, source: str, note: str | None) -> dict:
     f["pesanan_id"] = [p if pd.notna(p) else f"TANPA-ID-{i}" for i, p in zip(f.index, f["pesanan_id"])]
     f["status_num"] = pd.to_numeric(f["status_id"], errors="coerce")
 
-    # ── angka: normalisasi string bertitik ribuan
     raw_total = f["total_harga"].copy()
     for c in ["qty", "harga_satuan", "total_harga"]:
         f[c] = f[c].map(parse_idr)
@@ -352,12 +341,10 @@ def transform(sh: dict, source: str, note: str | None) -> dict:
     f["jumlah_pesanan"] = pd.to_numeric(f["jumlah_pesanan"], errors="coerce").fillna(1.0)
     f["jumlah_pesanan_valid"] = pd.to_numeric(f["jumlah_pesanan_valid"], errors="coerce")
 
-    # ── dimensi
     dprod = prep_dim(sh.get("produk"), "produk_id", ["nama_produk", "kategori_produk", "harga_satuan"])
     dprod["harga_satuan"] = dprod["harga_satuan"].map(parse_idr)
     dprod = dprod.rename(columns={"harga_satuan": "harga_master"})
-    dpel = sh.get("pelanggan")
-    dpel = prep_dim(dpel, "pelanggan_id", ["nama_pelanggan", "kota", "segmen"])
+    dpel = prep_dim(sh.get("pelanggan"), "pelanggan_id", ["nama_pelanggan", "kota", "segmen"])
     dst = sh.get("status")
     if dst is not None and "status_pesanan" not in dst.columns:
         alt = next((c for c in ["nama_status", "status"] if c in dst.columns), None)
@@ -367,7 +354,6 @@ def transform(sh: dict, source: str, note: str | None) -> dict:
     dw = prep_dim(sh.get("waktu"), "waktu_id", ["tanggal", "hari", "bulan", "nama_bulan", "kuartal", "tahun"])
     dw["tanggal"] = pd.to_datetime(dw["tanggal"].map(lambda v: (date_candidates(v) or [pd.NaT])[0]))
 
-    # ── koreksi tanggal: dimensi_waktu (asli) -> koreksi via Load_Penjualan / tukar dd-mm
     date_by_wid = dict(zip(dw["waktu_id"], dw["tanggal"]))
     lp_map, lp_info = {}, "Load_Penjualan tidak tersedia"
     lp = sh.get("load")
@@ -400,7 +386,6 @@ def transform(sh: dict, source: str, note: str | None) -> dict:
                tgl_lp=how.count("lp"), tgl_tukar=how.count("tukar"), tgl_gagal=how.count("gagal"),
                lp_info=lp_info)
 
-    # relink ke dimensi_waktu memakai waktu_id hasil koreksi
     f["waktu_id_asli"] = f["waktu_id"]
     f["waktu_id"] = f["tanggal"].dt.strftime("%Y%m%d").where(f["tanggal"].notna(), np.nan).astype(object)
     f = f.merge(dw.drop(columns=["tanggal", "bulan", "tahun"]).rename(
@@ -419,7 +404,6 @@ def transform(sh: dict, source: str, note: str | None) -> dict:
     f["periode"] = [f"{BULAN[int(m)]} {int(y)}" if o else "Tanggal Tidak Valid" for y, m, o in zip(yr, mo, ok)]
     f["periode_sort"] = (yr * 100 + mo).where(ok, 999999).astype(int)
 
-    # ── star schema join
     f = (f.merge(dprod, on="produk_id", how="left").merge(dpel, on="pelanggan_id", how="left")
           .merge(dst, on="status_id", how="left"))
     rpt["join_produk_gagal"] = int(f["nama_produk"].isna().sum())
@@ -433,7 +417,6 @@ def transform(sh: dict, source: str, note: str | None) -> dict:
     f["kota_label"] = f["kota"].map(norm_kota)
     f["status_label"] = [norm_status(l, s) for l, s in zip(clean_text(f["status_pesanan"]), f["status_num"])]
 
-    # ── total_harga fallback & flag
     f["harga_satuan"] = f["harga_satuan"].fillna(f["harga_master"])
     calc = f["qty"] * f["harga_satuan"]
     f["total_fallback"] = f["total_harga"].isna() & calc.notna()
@@ -443,7 +426,6 @@ def transform(sh: dict, source: str, note: str | None) -> dict:
     f["total_harga"] = f["total_harga"].fillna(0.0)
     f["qty"] = f["qty"].fillna(0.0)
 
-    # ── aturan valid vs batal
     f["is_cancel"] = ((f["status_num"] == 5) | (f["status_label"] == "Dibatalkan")).astype(bool)
     dimv = f["is_valid_dim"].map(to_flag)
     jpv = f["jumlah_pesanan_valid"]
@@ -489,7 +471,7 @@ def sidebar_filters(df: pd.DataFrame, data: dict):
         ss = st.multiselect("Status Pesanan", stt, default=stt)
 
     side_heading("Sinkronisasi Data")
-    if st.sidebar.button("Refresh Data", width="stretch"):
+    if st.sidebar.button("Refresh Data", use_container_width=True):
         st.cache_data.clear()
         st.rerun()
     src = SOURCE_LABEL.get(data["source"], data["source"])
@@ -516,7 +498,7 @@ def fmt_pct(x) -> str:
     return f"{x:.1f}%".replace(".", ",")
 
 
-def shorten(text: str, limit: int = 32) -> str:
+def shorten(text: str, limit: int = 34) -> str:
     s = str(text)
     return s if len(s) <= limit else s[:limit - 2].rstrip() + "…"
 
@@ -537,7 +519,7 @@ def kpi_strip(items: list[tuple], cols: int = 5):
 def callout(points: list[str], title: str = "Temuan Utama"):
     if not points:
         return
-    lis = "".join(f"<li>{p}</li>" for p in points)  # p sudah di-escape oleh pemanggil
+    lis = "".join(f"<li>{p}</li>" for p in points)
     st.markdown(f'<div class="callout"><div class="callout-title">{esc(title)}</div><ul>{lis}</ul></div>',
                 unsafe_allow_html=True)
 
@@ -547,7 +529,7 @@ def b(x) -> str:
 
 
 def show(fig, key: str):
-    st.plotly_chart(fig, width="stretch", key=key, config={"displayModeBar": False})
+    st.plotly_chart(fig, use_container_width=True, key=key, config={"displayModeBar": False})
 
 
 def cat_colors(df: pd.DataFrame) -> dict:
@@ -580,4 +562,336 @@ def chart_trend(view: pd.DataFrame):
     fig.update_xaxes(categoryorder="array", categoryarray=m["periode"].tolist())
     fig.update_yaxes(tickformat=",.0f", tickprefix="Rp ", secondary_y=False)
     fig.update_yaxes(tickformat=",.0f", showgrid=False, secondary_y=True)
-    return
+    return fig
+
+
+def chart_category_donut(view: pd.DataFrame, cmap: dict):
+    k = view.groupby("kategori_produk")["total_harga"].sum().reset_index()
+    fig = px.pie(k, names="kategori_produk", values="total_harga", hole=0.58, color="kategori_produk",
+                 color_discrete_map=cmap, title="Komposisi Pendapatan per Kategori")
+    fig.update_traces(textinfo="percent", sort=True, marker=dict(line=dict(color="white", width=2)),
+                      hovertemplate="%{label}<br>Rp %{value:,.0f} (%{percent})<extra></extra>")
+    theme(fig, 380)
+    fig.update_layout(legend=dict(orientation="v", x=1.0, y=0.5, xanchor="left", yanchor="middle"))
+    return fig
+
+
+def chart_status(d: pd.DataFrame):
+    s = d.groupby("status_label")["jumlah_pesanan"].sum().reset_index()
+    order = [x for x in STATUS_ORDER if x in set(s["status_label"])] + \
+        [x for x in s["status_label"] if x not in STATUS_ORDER]
+    s["status_label"] = pd.Categorical(s["status_label"], categories=order, ordered=True)
+    s = s.sort_values("status_label", ascending=False)
+    fig = px.bar(s, x="jumlah_pesanan", y="status_label", orientation="h", color="status_label",
+                 color_discrete_map=STATUS_COLOR, title="Distribusi Status Pesanan")
+    fig.update_traces(hovertemplate="%{y}<br>%{x:,.0f} pesanan<extra></extra>")
+    theme(fig, 320).update_layout(showlegend=False)
+    fig.update_xaxes(tickformat=",.0f")
+    return fig
+
+
+def hbar(df: pd.DataFrame, x: str, y: str, title: str, color: str, money: bool, unit: str = "", h: int = 400,
+         max_label: int | None = None):
+    t = df.sort_values(x).copy()
+    if max_label:
+        t["_lbl"] = t[y].map(lambda s: shorten(s, max_label))
+        fig = px.bar(t, x=x, y="_lbl", orientation="h", title=title, hover_name=y)
+        ht = (f"<b>%{{hovertext}}</b><br>Rp %{{x:,.0f}}" if money else f"<b>%{{hovertext}}</b><br>%{{x:,.0f}} {unit}") + "<extra></extra>"
+    else:
+        fig = px.bar(t, x=x, y=y, orientation="h", title=title)
+        ht = ("%{y}<br>Rp %{x:,.0f}" if money else f"%{{y}}<br>%{{x:,.0f}} {unit}") + "<extra></extra>"
+    fig.update_traces(marker_color=color, hovertemplate=ht)
+    theme(fig, h)
+    fig.update_xaxes(tickformat=",.0f", tickprefix="Rp " if money else "")
+    return fig
+
+
+def rp_df(d: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
+    d = d.copy()
+    for c in cols:
+        d[c] = d[c].map(fmt_rp)
+    return d
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 5. TABS LAYOUT
+# ══════════════════════════════════════════════════════════════════════════════
+def tab_executive(d, view, valid_only):
+    k = compute_kpis(d, view)
+    lbl = "Valid" if valid_only else "(Semua Pesanan)"
+    kpi_strip([
+        (f"Total Pendapatan {lbl}", fmt_rp(k["rev"]), "dari transaksi pada filter aktif", SAGE),
+        ("Total Pesanan Valid" if valid_only else "Total Pesanan (Semua)",
+         fmt_num(k["valid"] if valid_only else k["total"]),
+         f"dari {fmt_num(k['total'])} total pesanan" if valid_only
+         else f"{fmt_num(k['valid'])} valid · {fmt_num(k['cancel_orders'])} batal", SLATE),
+        ("Total Kuantitas Terjual", f"{fmt_num(k['qty'])} pcs", "unit pada basis perhitungan aktif", TERRA),
+        ("Rata-rata Nilai Pesanan (AOV)", fmt_rp(k["aov"]), "pendapatan ÷ jumlah pesanan", SLATE),
+        ("Tingkat Keberhasilan Pesanan", fmt_pct(k["success"]), f"Lost revenue {fmt_rp(k['lost'])}",
+         CRIMSON if k["success"] < 85 else SAGE),
+    ])
+
+    pts = []
+    if not view.empty and k["rev"] > 0:
+        m = view.groupby("periode")["total_harga"].sum()
+        pts.append(f"Pendapatan tertinggi pada {b(m.idxmax())} ({fmt_rp(m.max())}, {fmt_pct(m.max() / k['rev'] * 100)} dari total).")
+        c = view.groupby("kategori_produk")["total_harga"].sum()
+        pts.append(f"Kategori terbesar: {b(c.idxmax())} dengan pangsa {fmt_pct(c.max() / k['rev'] * 100)}.")
+    pts.append(f"Dari {fmt_num(k['total'])} pesanan, {fmt_num(k['cancel_orders'])} dibatalkan; potensi pendapatan hilang {b(fmt_rp(k['lost']))}.")
+    callout(pts[:3])
+
+    if view.empty:
+        st.warning("Tidak ada transaksi pada basis perhitungan ini untuk digambarkan.")
+        return
+    c1, c2 = st.columns([3, 2])
+    with c1:
+        show(chart_trend(view), "ex_trend")
+    with c2:
+        show(chart_category_donut(view, cat_colors(d)), "ex_donut")
+    show(chart_status(d), "ex_status")
+
+
+def tab_products(d, view):
+    if view.empty:
+        st.warning("Tidak ada data produk pada filter dan mode saat ini.")
+        return
+    cmap = cat_colors(d)
+    p = (view.groupby(["nama_produk", "kategori_produk"])
+         .agg(qty=("qty", "sum"), rev=("total_harga", "sum"), orders=("jumlah_pesanan", "sum")).reset_index())
+    tot = p["rev"].sum()
+    kt = (view.groupby("kategori_produk")
+          .agg(orders=("jumlah_pesanan", "sum"), qty=("qty", "sum"), rev=("total_harga", "sum")).reset_index()
+          .sort_values("rev", ascending=False))
+    kt["share"] = kt["rev"] / tot * 100 if tot else 0.0
+    kt["avg_price"] = kt["rev"] / kt["qty"].replace(0, np.nan)
+
+    pts = []
+    if tot > 0:
+        top = p.nlargest(1, "rev").iloc[0]
+        top3 = p.nlargest(3, "rev")["rev"].sum() / tot * 100
+        pts.append(f"Produk teratas: {b(top['nama_produk'])} ({fmt_rp(top['rev'])}); tiga produk teratas menyumbang {fmt_pct(top3)} pendapatan.")
+        hp = kt.dropna(subset=["avg_price"]).nlargest(1, "avg_price")
+        if not hp.empty:
+            pts.append(f"Harga rata-rata tertinggi ada di kategori {b(hp.iloc[0]['kategori_produk'])} ({fmt_rp(hp.iloc[0]['avg_price'])} per unit).")
+    callout(pts)
+
+    section("Top 10 Produk Terlaris", "Arahkan kursor ke batang grafik untuk melihat nama lengkap produk.")
+    rank = st.radio("Urutkan berdasarkan", ["Pendapatan (Rp)", "Kuantitas (qty)"], horizontal=True, key="rank_by")
+    by_rev = rank.startswith("Pendapatan")
+    t = p.nlargest(10, "rev" if by_rev else "qty")
+    show(hbar(t, "rev" if by_rev else "qty", "nama_produk",
+              "Top 10 Produk · " + ("Pendapatan" if by_rev else "Kuantitas"),
+              TERRA if by_rev else SLATE, by_rev, "pcs", 420, max_label=34), "top_produk")
+
+    section("Performa Kategori Produk")
+    tbl = pd.DataFrame({
+        "Kategori": kt["kategori_produk"], "Jumlah Pesanan": kt["orders"].map(fmt_num),
+        "Total Qty": kt["qty"].map(fmt_num), "Total Pendapatan": kt["rev"].map(fmt_rp),
+        "Pangsa Pendapatan": kt["share"].map(fmt_pct), "Rata-rata Harga Satuan": kt["avg_price"].map(fmt_rp)})
+    st.dataframe(tbl, use_container_width=True, hide_index=True)
+
+    with st.expander("Analisis Lanjutan: Peta Harga Satuan vs Kuantitas Terjual"):
+        st.caption("Ukuran gelembung = pendapatan produk. Skala logaritmik membantu membandingkan produk grosir dan satuan.")
+        sc = p[(p["qty"] > 0) & (p["rev"] > 0)].copy()
+        sc["avg_price"] = sc["rev"] / sc["qty"]
+        if sc.empty:
+            st.info("Belum ada produk dengan kuantitas dan pendapatan positif.")
+        else:
+            use_log = st.checkbox("Skala logaritmik", value=True, key="scatter_log")
+            fig = px.scatter(sc, x="avg_price", y="qty", size="rev", color="kategori_produk", hover_name="nama_produk",
+                             color_discrete_map=cmap, log_x=use_log, log_y=use_log, size_max=38,
+                             title="Peta Karakter Produk")
+            fig.update_traces(hovertemplate="<b>%{hovertext}</b><br>Harga rata-rata: Rp %{x:,.0f}<br>Qty: %{y:,.0f} pcs<extra></extra>",
+                              marker=dict(line=dict(color="white", width=1), opacity=0.85))
+            theme(fig, 440)
+            fig.update_xaxes(tickformat=",.0f", tickprefix="Rp ")
+            fig.update_yaxes(tickformat=",.0f")
+            show(fig, "scatter_produk")
+
+
+def tab_customers(d, view):
+    if view.empty:
+        st.warning("Tidak ada data pelanggan pada filter dan mode saat ini.")
+        return
+    kota = view.groupby("kota_label").agg(rev=("total_harga", "sum"), orders=("jumlah_pesanan", "sum")).reset_index()
+    seg = (view.groupby("segmen").agg(rev=("total_harga", "sum"), cust=("nama_pelanggan", "nunique"),
+                                      orders=("jumlah_pesanan", "sum")).reset_index().sort_values("rev", ascending=False))
+    known = view[view["nama_pelanggan"] != LBL_PEL_NA]
+    pel = known.groupby("nama_pelanggan").agg(rev=("total_harga", "sum"), orders=("jumlah_pesanan", "sum")).reset_index()
+    tot = kota["rev"].sum()
+
+    pts = []
+    if tot > 0:
+        kk = kota[~kota["kota_label"].isin([LBL_KOTA_NA, LBL_KOTA_DD])]
+        if not kk.empty:
+            r = kk.nlargest(1, "rev").iloc[0]
+            pts.append(f"Wilayah terkuat: {b(r['kota_label'])} dengan {fmt_pct(r['rev'] / tot * 100)} pendapatan.")
+        na = kota.loc[kota["kota_label"].isin([LBL_KOTA_NA, LBL_KOTA_DD]), "rev"].sum()
+        if na > 0:
+            pts.append(f"{fmt_pct(na / tot * 100)} pendapatan belum punya data kota yang valid; lengkapi data pelanggan agar analisis wilayah akurat.")
+    if not pel.empty:
+        rep = int((pel["orders"] >= 2).sum())
+        pts.append(f"{b(rep)} dari {fmt_num(len(pel))} pelanggan teridentifikasi melakukan pesanan berulang.")
+    callout(pts)
+
+    section("Pendapatan & Pesanan per Wilayah")
+    c1, c2 = st.columns(2)
+    with c1:
+        show(hbar(kota.nlargest(12, "rev"), "rev", "kota_label", "Pendapatan per Kota", TERRA, True, h=420), "kota_rev")
+    with c2:
+        show(hbar(kota.nlargest(12, "orders"), "orders", "kota_label", "Pesanan per Kota", SLATE, False, "pesanan", 420), "kota_ord")
+
+    section("Segmen Pelanggan")
+    if len(seg) <= 1 and seg.iloc[0]["segmen"] == LBL_SEG_NA:
+        st.info("Data segmen pelanggan belum diisi pada sumber data. "
+                "Lengkapi kolom segmen (misalnya: Komunitas, Korporat, Kampus, Retail) untuk melihat perbandingan per segmen.")
+    else:
+        c1, c2 = st.columns([2, 3])
+        with c1:
+            fig = px.bar(seg.sort_values("rev"), x="rev", y="segmen", orientation="h", title="Pendapatan per Segmen")
+            fig.update_traces(marker_color=SAGE, hovertemplate="%{y}<br>Rp %{x:,.0f}<extra></extra>")
+            theme(fig, 320).update_xaxes(tickformat=",.0f", tickprefix="Rp ")
+            show(fig, "seg_rev")
+        with c2:
+            st.dataframe(pd.DataFrame({"Segmen": seg["segmen"], "Pelanggan": seg["cust"].map(fmt_num),
+                                       "Pesanan": seg["orders"].map(fmt_num), "Pendapatan": seg["rev"].map(fmt_rp)}),
+                         use_container_width=True, hide_index=True)
+
+    section("Top 10 Pelanggan")
+    if pel.empty:
+        st.info("Belum ada pelanggan teridentifikasi pada filter ini.")
+    else:
+        c1, c2 = st.columns(2)
+        with c1:
+            show(hbar(pel.nlargest(10, "rev"), "rev", "nama_pelanggan", "Berdasarkan Nilai Transaksi", TERRA, True, h=400), "pel_rev")
+        with c2:
+            show(hbar(pel.nlargest(10, "orders"), "orders", "nama_pelanggan", "Berdasarkan Frekuensi Pesanan", SLATE, False, "pesanan", 400), "pel_ord")
+
+
+def tab_risk_data(d, full, data):
+    section("Audit Pembatalan Pesanan", "Pesanan dengan status Dibatalkan pada filter aktif.")
+    cn = d[d["is_cancel"]]
+    k = compute_kpis(d, d)
+    if cn.empty:
+        st.success("Tidak ada pesanan dibatalkan pada filter saat ini.")
+    else:
+        kpi_strip([("Lost Revenue", fmt_rp(k["lost"]), "nilai pesanan dibatalkan", CRIMSON),
+                   ("Pesanan Dibatalkan", fmt_num(k["cancel_orders"]), f"dari {fmt_num(k['total'])} total pesanan", AMBER),
+                   ("Tingkat Batal", fmt_pct(k["cancel_orders"] / k["total"] * 100 if k["total"] else 0),
+                    "porsi pesanan dibatalkan", CRIMSON)], cols=3)
+        tp = cn.groupby("nama_produk")["total_harga"].sum().nlargest(1)
+        tc = cn[cn["nama_pelanggan"] != LBL_PEL_NA].groupby("nama_pelanggan")["total_harga"].sum().nlargest(1)
+        pts = [f"Produk paling terdampak: {b(tp.index[0])} ({fmt_rp(tp.iloc[0])} hilang)."]
+        if not tc.empty:
+            pts.append(f"Pelanggan paling terdampak: {b(tc.index[0])} ({fmt_rp(tc.iloc[0])}).")
+        mm = cn.groupby("periode")["total_harga"].sum()
+        if len(mm):
+            pts.append(f"Pembatalan terbesar secara nilai terjadi pada {b(mm.idxmax())}.")
+        callout(pts, "Temuan Risiko")
+        c1, c2 = st.columns(2)
+        with c1:
+            show(hbar(cn.groupby("nama_produk")["total_harga"].sum().nlargest(8).reset_index(), "total_harga",
+                      "nama_produk", "Produk Terdampak (Lost Revenue)", CRIMSON, True, h=340, max_label=34), "cn_prod")
+        with c2:
+            t = cn[cn["nama_pelanggan"] != LBL_PEL_NA].groupby("nama_pelanggan")["total_harga"].sum().nlargest(8).reset_index()
+            if t.empty:
+                st.info("Pelanggan pada pesanan batal belum teridentifikasi.")
+            else:
+                show(hbar(t, "total_harga", "nama_pelanggan", "Pelanggan Terdampak (Lost Revenue)", AMBER, True, h=340), "cn_pel")
+        det = cn[["pesanan_id", "tanggal", "nama_pelanggan", "kota_label", "nama_produk", "qty", "total_harga"]] \
+            .sort_values("tanggal")
+        sh = rp_df(det, ["total_harga"])
+        sh["tanggal"] = det["tanggal"].dt.strftime("%d-%m-%Y")
+        st.dataframe(sh.rename(columns={"kota_label": "kota"}), use_container_width=True, hide_index=True)
+
+    st.markdown("<br>", unsafe_allow_html=True)
+    with st.expander("Detail Teknis: Kualitas Data & Pembersihan Otomatis"):
+        st.caption("Dilakukan di memori saat data dimuat; berkas Excel/Google Sheets asli tidak diubah.")
+        r = data["report"]
+        rows = [
+            ("Sumber data", SOURCE_LABEL.get(data["source"], data["source"])),
+            ("Baris Tabel_Fakta", fmt_num(r["rows_fakta"])),
+            ("total_harga bertitik ribuan → numerik", f"{fmt_num(r['total_bertitik'])} baris"),
+            ("total_harga kosong → dihitung qty × harga_satuan", f"{fmt_num(r['total_fallback'])} baris"),
+            ("total_harga tetap tidak terhitung (diisi 0)", f"{fmt_num(r['total_nol'])} baris"),
+            ("Tanggal awal jatuh di Januari (indikasi salah parse)", f"{fmt_num(r['tgl_januari'])} baris"),
+            ("Tanggal sudah sesuai Sep–Des 2026", f"{fmt_num(r['tgl_sesuai'])} baris"),
+            ("Dikoreksi via referensi Load_Penjualan", f"{fmt_num(r['tgl_lp'])} baris"),
+            ("Dikoreksi via penukaran dd/mm ↔ mm/dd", f"{fmt_num(r['tgl_tukar'])} baris"),
+            ("Tanggal belum dapat dikoreksi", f"{fmt_num(r['tgl_gagal'])} baris"),
+            ("Referensi tanggal", r["lp_info"]),
+            ("Relink ke dimensi_waktu (waktu_id hasil koreksi)", f"{fmt_num(r['relink_ok'])} dari {fmt_num(r['rows_fakta'])} baris cocok"),
+            ("Join dimensi_produk gagal", f"{fmt_num(r['join_produk_gagal'])} baris"),
+            ("Join dimensi_pelanggan gagal", f"{fmt_num(r['join_pelanggan_gagal'])} baris"),
+            ("Join dimensi_status gagal", f"{fmt_num(r['join_status_gagal'])} baris"),
+        ]
+        st.dataframe(pd.DataFrame(rows, columns=["Langkah / Pemeriksaan", "Hasil"]), use_container_width=True, hide_index=True)
+
+    with st.expander("Eksplorasi Tabel Hasil Join & Unduh CSV"):
+        st.caption("Mengikuti filter di sidebar.")
+        if d.empty:
+            st.warning("Filter saat ini menghasilkan 0 baris.")
+            return
+        cols = ["pesanan_id", "tanggal", "hari", "nama_bulan", "kuartal", "nama_pelanggan", "kota_label", "segmen",
+                "nama_produk", "kategori_produk", "status_label", "qty", "harga_satuan", "total_harga",
+                "is_valid", "is_cancel", "total_fallback", "koreksi_tanggal"]
+        det = d[cols].sort_values("tanggal")
+        q = st.text_input("Cari pesanan, pelanggan, kota, produk, atau status", key="q_explore").strip().lower()
+        if q:
+            hay = det[["pesanan_id", "nama_pelanggan", "kota_label", "nama_produk", "kategori_produk", "status_label"]] \
+                .astype(str).agg(" ".join, axis=1).str.lower()
+            det = det[hay.str.contains(re.escape(q), na=False)]
+        st.caption(f"{fmt_num(len(det))} baris")
+        sh = rp_df(det, ["harga_satuan", "total_harga"])
+        sh["tanggal"] = det["tanggal"].dt.strftime("%d-%m-%Y")
+        st.dataframe(sh, use_container_width=True, hide_index=True)
+        st.download_button("Unduh CSV", det.to_csv(index=False).encode("utf-8-sig"),
+                           file_name="magna_data_join_terfilter.csv", mime="text/csv")
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# MAIN
+# ══════════════════════════════════════════════════════════════════════════════
+def main():
+    st.markdown(CSS, unsafe_allow_html=True)
+    try:
+        data = load_dataset(APP_VERSION)
+    except Exception as e:
+        st.error(f"Data tidak dapat dimuat: {e}")
+        st.stop()
+
+    df = data["df"]
+    d, valid_only = sidebar_filters(df, data)
+    view = d[d["is_valid"]] if valid_only else d
+
+    vd = df.loc[df["tanggal"].notna(), "tanggal"]
+    rng = (f"{BULAN[vd.min().month]}–{BULAN[vd.max().month]} {vd.max().year}" if len(vd) else "Periode tidak terdeteksi")
+    sync = SOURCE_BADGE.get(data["source"], data["source"])
+    st.markdown(
+        '<div class="hero"><div class="eyebrow">MAGNA MERCHANDISE · SURAKARTA</div>'
+        '<div class="hero-title">Dashboard Business Intelligence</div>'
+        '<div class="hero-sub">Pantau pendapatan, produk terlaris, pelanggan, dan risiko pembatalan '
+        'produksi merchandise, sablon, dan konveksi custom.</div>'
+        f'<span class="badge">{esc(rng)} · {esc(sync)}</span>'
+        f'<span class="badge">{fmt_num(len(df))} transaksi tercatat</span></div>',
+        unsafe_allow_html=True)
+
+    if d.empty:
+        st.warning("Filter saat ini menghasilkan 0 baris. Sesuaikan periode, kategori, atau status di sidebar.")
+
+    t1, t2, t3, t4 = st.tabs(["Ringkasan Eksekutif", "Produk & Kategori", "Pelanggan & Wilayah", "Risiko Batal & Data"])
+    with t1:
+        if not d.empty:
+            tab_executive(d, view, valid_only)
+    with t2:
+        if not d.empty:
+            tab_products(d, view)
+    with t3:
+        if not d.empty:
+            tab_customers(d, view)
+    with t4:
+        tab_risk_data(d, df, data)
+
+
+if __name__ == "__main__":
+    main()
